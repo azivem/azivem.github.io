@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registro de dominio en Tesla Fleet API</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; line-height: 1.5; }
+  label { display: block; margin-top: 16px; font-weight: 600; }
+  input { width: 100%; padding: 10px; font-size: 16px; box-sizing: border-box; }
+  button { margin-top: 20px; padding: 12px 20px; font-size: 17px; width: 100%; }
+  #log { white-space: pre-wrap; background: #111; color: #0f0; padding: 12px; margin-top: 20px; font-size: 13px; min-height: 60px; }
+  .note { color: #555; font-size: 14px; }
+</style>
+</head>
+<body>
+<h2>Registro de dominio en Tesla Fleet API</h2>
+<p class="note">Esta página es de un solo uso. Pega el Client ID y el Client Secret de tu aplicación
+«Azivem Control». Los valores solo viajan de tu navegador a Tesla (auth.tesla.com y
+fleet-api.prd.na.vn.cloud.tesla.com); no se guardan en ningún lado.</p>
+
+<label for="cid">Client ID</label>
+<input id="cid" autocomplete="off" spellcheck="false">
+
+<label for="csec">Client Secret</label>
+<input id="csec" type="password" autocomplete="off" spellcheck="false">
+
+<button id="go">Registrar dominio azivem.github.io</button>
+
+<div id="log">Esperando…</div>
+
+<script>
+const log = (m) => { document.getElementById('log').textContent += '\n' + m; };
+document.getElementById('go').addEventListener('click', async () => {
+  const cid = document.getElementById('cid').value.trim();
+  const csec = document.getElementById('csec').value.trim();
+  document.getElementById('log').textContent = 'Iniciando…';
+  if (!cid || !csec) { log('Falta el Client ID o el Client Secret.'); return; }
+  try {
+    log('1) Pidiendo token de socio a Tesla…');
+    const form = new URLSearchParams();
+    form.set('grant_type', 'client_credentials');
+    form.set('client_id', cid);
+    form.set('client_secret', csec);
+    form.set('scope', 'openid offline_access user_data vehicle_device_data vehicle_location vehicle_cmds vehicle_charging_cmds');
+    form.set('audience', 'https://fleet-api.prd.na.vn.cloud.tesla.com');
+    const tr = await fetch('https://auth.tesla.com/oauth2/v3/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString()
+    });
+    const tj = await tr.json();
+    if (!tr.ok || !tj.access_token) { log('Error al pedir el token: ' + JSON.stringify(tj)); return; }
+    log('Token de socio obtenido.');
+
+    log('2) Verificando que tu llave pública sea visible…');
+    const kr = await fetch('/.well-known/appspecific/com.tesla.3p.public-key.pem', { cache: 'no-store' });
+    log('Llave pública: HTTP ' + kr.status);
+    if (!kr.ok) { log('La llave no respondió bien; avisa a Muse antes de seguir.'); return; }
+
+    log('3) Registrando el dominio ante Tesla…');
+    const rr = await fetch('https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/partner_accounts', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + tj.access_token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain: 'azivem.github.io' })
+    });
+    const rj = await rr.json().catch(() => ({}));
+    log('Respuesta del registro: HTTP ' + rr.status);
+    log(JSON.stringify(rj, null, 2));
+    if (rr.ok) {
+      log('LISTO: dominio registrado. Ya puedes abrir el enlace de la llave en tu app de Tesla.');
+    } else {
+      log('El registro no se completó. Manda captura de este resultado a Muse.');
+    }
+  } catch (e) {
+    log('Error de red o de permisos del navegador: ' + e.message);
+    log('Manda captura de este resultado a Muse.');
+  }
+});
+</script>
+</body>
+</html>
