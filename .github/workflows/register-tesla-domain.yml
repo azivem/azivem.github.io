@@ -1,0 +1,20 @@
+name: Register Tesla domain
+
+on:
+  workflow_dispatch:
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mint partner token and register domain
+        env:
+          CID: ${{ secrets.TESLA_CLIENT_ID }}
+          CSEC: ${{ secrets.TESLA_CLIENT_SECRET }}
+        run: |
+          TOKEN=$(curl -s --data-urlencode "grant_type=client_credentials" --data-urlencode "client_id=$CID" --data-urlencode "client_secret=$CSEC" --data-urlencode "scope=openid offline_access user_data vehicle_device_data vehicle_location vehicle_cmds vehicle_charging_cmds" --data-urlencode "audience=https://fleet-api.prd.na.vn.cloud.tesla.com" https://auth.tesla.com/oauth2/v3/token | python3 -c "import sys,json;print(json.load(sys.stdin).get('access_token',''))")
+          if [ -z "$TOKEN" ]; then echo "Partner token mint FAILED"; exit 1; fi
+          echo "Partner token obtained"
+          curl -s -X POST "https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/partner_accounts" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"domain":"azivem.github.io"}'
+          echo ""
+          echo "Registration call finished"
